@@ -1,0 +1,49 @@
+{
+  "name": "PHOENIX synthetic affiliate review \u2014 DEV only",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "0e93b72d-bcf6-4203-9602-0598a704bcfd",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// n8n Code node, synthetic fixtures only; no connectors, credentials or writes.\n// The numbers below are fictional test thresholds, not a commercial policy.\nconst limit = {views: 100, sales: 2};\nconst common = {source:\"SYNTHETIC\", metricsVerified:true, postVerified:true,\n  views:200, sales:4, skuCleared:true, stockAvailable:true, brandDecision:\"APPROVED\",\n  consentCurrent:true, priorVideoId:\"DEMO-VIDEO-1\"};\nconst rows = [\n  {...common,id:\"DEMO-OK\"},\n  {...common,id:\"DEMO-MISSING\",metricsVerified:false,views:null},\n  {...common,id:\"DEMO-LOW\",sales:1},\n  {...common,id:\"DEMO-STOCK\",stockAvailable:false},\n  {...common,id:\"DEMO-APPROVAL\",brandDecision:\"PENDING\"},\n  {...common,id:\"DEMO-RIGHTS\",consentCurrent:false},\n  {...common,id:\"DEMO-DUPLICATE\"},\n  {...common,id:\"DEMO-DUPLICATE\"},\n];\nconst counts = new Map();\nfor (const row of rows) counts.set(row.id, (counts.get(row.id) ?? 0) + 1);\nconst output = [];\nfor (const row of rows) {\n  const reasons = [];\n  if (counts.get(row.id) !== 1) reasons.push(\"DUPLICATE_REVIEW_ID\");\n  if (row.source !== \"SYNTHETIC\") reasons.push(\"NON_SYNTHETIC_DISABLED\");\n  if (row.postVerified !== true || !row.priorVideoId) reasons.push(\"POST_NOT_VERIFIED\");\n  if (row.metricsVerified !== true || !Number.isSafeInteger(row.views) || row.views < 0 ||\n      !Number.isSafeInteger(row.sales) || row.sales < 0) {\n    reasons.push(\"METRICS_MISSING_OR_UNVERIFIED\");\n  } else if (row.views < limit.views || row.sales < limit.sales) {\n    reasons.push(\"TEST_THRESHOLD_NOT_MET\");\n  }\n  if (row.skuCleared !== true || row.stockAvailable !== true) reasons.push(\"SKU_OR_STOCK_HOLD\");\n  if (row.brandDecision !== \"APPROVED\") reasons.push(\"BRAND_DECISION_HOLD\");\n  if (row.consentCurrent !== true) reasons.push(\"CONTENT_RIGHTS_HOLD\");\n  output.push({json:{id:row.id,scope:\"SYNTHETIC_DEV_ONLY\",\n    status:reasons.length ? \"HOLD\" : \"HUMAN_REVIEW_CANDIDATE\",\n    reasons,providerCostMinor:0,writeEnabled:false,shipEnabled:false,sendEnabled:false}});\n}\nreturn output;\n"
+      },
+      "id": "e536f57e-ff18-4692-b70b-964451f5d7dc",
+      "name": "Synthetic read-only review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Synthetic read-only review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
