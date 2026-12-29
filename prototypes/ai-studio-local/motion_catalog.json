@@ -1,0 +1,333 @@
+{
+  "templates": [
+    {
+      "id": "hook-question",
+      "category": "hook",
+      "label": "Hooks & titles",
+      "layout": "focus",
+      "headline": "Start with a question",
+      "sub": "Open with a clear topic.",
+      "symbol": "?",
+      "artLabel": "QUESTION"
+    },
+    {
+      "id": "hook-topic",
+      "category": "hook",
+      "label": "Hooks & titles",
+      "layout": "panel",
+      "headline": "Introduce the topic",
+      "sub": "Set expectations before the demo.",
+      "symbol": "?",
+      "artLabel": "TOPIC"
+    },
+    {
+      "id": "hook-teaser",
+      "category": "hook",
+      "label": "Hooks & titles",
+      "layout": "reverse",
+      "headline": "A closer look",
+      "sub": "Invite a closer inspection.",
+      "symbol": "+",
+      "artLabel": "PREVIEW"
+    },
+    {
+      "id": "hook-chapter",
+      "category": "hook",
+      "label": "Hooks & titles",
+      "layout": "editorial",
+      "headline": "Let us explore",
+      "sub": "Give the viewer a reason to stay.",
+      "symbol": "\u2192",
+      "artLabel": "CHAPTER"
+    },
+    {
+      "id": "hook-opening",
+      "category": "hook",
+      "label": "Hooks & titles",
+      "layout": "accent",
+      "headline": "What to look for",
+      "sub": "Guide attention to the details.",
+      "symbol": "!",
+      "artLabel": "FOCUS"
+    },
+    {
+      "id": "demo-label",
+      "category": "demo",
+      "label": "Product demonstrations",
+      "layout": "focus",
+      "headline": "Read the label",
+      "sub": "Show the actual product label.",
+      "symbol": "",
+      "artLabel": "LABEL VIEW"
+    },
+    {
+      "id": "demo-texture",
+      "category": "demo",
+      "label": "Product demonstrations",
+      "layout": "panel",
+      "headline": "Show the texture",
+      "sub": "Demonstrate on an approved surface.",
+      "symbol": "",
+      "artLabel": "DEMO AREA"
+    },
+    {
+      "id": "demo-routine",
+      "category": "demo",
+      "label": "Product demonstrations",
+      "layout": "reverse",
+      "headline": "Explain the routine",
+      "sub": "Follow the approved usage guide.",
+      "symbol": "",
+      "artLabel": "USAGE GUIDE"
+    },
+    {
+      "id": "demo-detail",
+      "category": "demo",
+      "label": "Product demonstrations",
+      "layout": "editorial",
+      "headline": "Inspect the packaging",
+      "sub": "Keep the real label readable.",
+      "symbol": "",
+      "artLabel": "DETAIL VIEW"
+    },
+    {
+      "id": "demo-compare",
+      "category": "demo",
+      "label": "Product demonstrations",
+      "layout": "accent",
+      "headline": "Compare the formats",
+      "sub": "Describe only verified differences.",
+      "symbol": "",
+      "artLabel": "FORMAT VIEW"
+    },
+    {
+      "id": "offer-terms",
+      "category": "offer",
+      "label": "Offers & promotions",
+      "layout": "focus",
+      "headline": "Check the offer terms",
+      "sub": "Confirm the current seller terms.",
+      "symbol": "OFFER",
+      "artLabel": "TERMS PENDING"
+    },
+    {
+      "id": "offer-voucher",
+      "category": "offer",
+      "label": "Offers & promotions",
+      "layout": "panel",
+      "headline": "Review voucher details",
+      "sub": "Verify eligibility before publishing.",
+      "symbol": "SAVE",
+      "artLabel": "VOUCHER PENDING"
+    },
+    {
+      "id": "offer-bundle",
+      "category": "offer",
+      "label": "Offers & promotions",
+      "layout": "reverse",
+      "headline": "Explore the bundle",
+      "sub": "Use confirmed contents only.",
+      "symbol": "SET",
+      "artLabel": "BUNDLE PENDING"
+    },
+    {
+      "id": "offer-live",
+      "category": "offer",
+      "label": "Offers & promotions",
+      "layout": "editorial",
+      "headline": "Preview a live offer",
+      "sub": "Confirm dates and conditions.",
+      "symbol": "LIVE",
+      "artLabel": "SCHEDULE PENDING"
+    },
+    {
+      "id": "offer-availability",
+      "category": "offer",
+      "label": "Offers & promotions",
+      "layout": "accent",
+      "headline": "Check availability",
+      "sub": "Confirm stock in Seller Center.",
+      "symbol": "SHOP",
+      "artLabel": "STOCK PENDING"
+    },
+    {
+      "id": "edu-steps",
+      "category": "edu",
+      "label": "Educational graphics",
+      "layout": "focus",
+      "headline": "Three things to check",
+      "sub": "Use the approved reference guide.",
+      "symbol": "",
+      "artLabel": "CHECKLIST"
+    },
+    {
+      "id": "edu-faq",
+      "category": "edu",
+      "label": "Educational graphics",
+      "layout": "panel",
+      "headline": "A common question",
+      "sub": "Verify the answer before sharing.",
+      "symbol": "",
+      "artLabel": "FAQ"
+    },
+    {
+      "id": "edu-ingredients",
+      "category": "edu",
+      "label": "Educational graphics",
+      "layout": "reverse",
+      "headline": "Read the ingredients",
+      "sub": "Explain verified information only.",
+      "symbol": "",
+      "artLabel": "REFERENCE"
+    },
+    {
+      "id": "edu-instructions",
+      "category": "edu",
+      "label": "Educational graphics",
+      "layout": "editorial",
+      "headline": "Follow the instructions",
+      "sub": "Check the current label directions.",
+      "symbol": "",
+      "artLabel": "HOW TO"
+    },
+    {
+      "id": "edu-recap",
+      "category": "edu",
+      "label": "Educational graphics",
+      "layout": "accent",
+      "headline": "Review the key points",
+      "sub": "Summarize the verified details.",
+      "symbol": "",
+      "artLabel": "SUMMARY"
+    },
+    {
+      "id": "ugc-intro",
+      "category": "ugc",
+      "label": "UGC & testimonials",
+      "layout": "focus",
+      "headline": "Creator introduction",
+      "sub": "Use an authorized creator clip.",
+      "symbol": "\u201c",
+      "artLabel": "RIGHTS PENDING"
+    },
+    {
+      "id": "ugc-experience",
+      "category": "ugc",
+      "label": "UGC & testimonials",
+      "layout": "panel",
+      "headline": "Creator experience",
+      "sub": "Review the original statement.",
+      "symbol": "\u201c",
+      "artLabel": "SOURCE PENDING"
+    },
+    {
+      "id": "ugc-demo",
+      "category": "ugc",
+      "label": "UGC & testimonials",
+      "layout": "reverse",
+      "headline": "Creator demo",
+      "sub": "Check consent and product claims.",
+      "symbol": "\u201c",
+      "artLabel": "REVIEW REQUIRED"
+    },
+    {
+      "id": "ugc-question",
+      "category": "ugc",
+      "label": "UGC & testimonials",
+      "layout": "editorial",
+      "headline": "Creator question",
+      "sub": "Keep the context of the clip.",
+      "symbol": "\u201c",
+      "artLabel": "CONTEXT CHECK"
+    },
+    {
+      "id": "ugc-highlight",
+      "category": "ugc",
+      "label": "UGC & testimonials",
+      "layout": "accent",
+      "headline": "Creator highlight",
+      "sub": "Obtain usage permission first.",
+      "symbol": "\u201c",
+      "artLabel": "CONSENT REQUIRED"
+    },
+    {
+      "id": "cta-browse",
+      "category": "cta",
+      "label": "Calls to action",
+      "layout": "focus",
+      "headline": "Explore the product",
+      "sub": "Use the verified listing link.",
+      "symbol": "\u2192",
+      "artLabel": "LISTING PENDING"
+    },
+    {
+      "id": "cta-learn",
+      "category": "cta",
+      "label": "Calls to action",
+      "layout": "panel",
+      "headline": "Learn more",
+      "sub": "Check the approved product guide.",
+      "symbol": "\u2192",
+      "artLabel": "REFERENCE"
+    },
+    {
+      "id": "cta-join",
+      "category": "cta",
+      "label": "Calls to action",
+      "layout": "reverse",
+      "headline": "Join the next live",
+      "sub": "Confirm the schedule before posting.",
+      "symbol": "\u2192",
+      "artLabel": "SCHEDULE PENDING"
+    },
+    {
+      "id": "cta-ask",
+      "category": "cta",
+      "label": "Calls to action",
+      "layout": "editorial",
+      "headline": "Ask a question",
+      "sub": "Route to the authorized shop team.",
+      "symbol": "\u2192",
+      "artLabel": "ASSISTANCE"
+    },
+    {
+      "id": "cta-close",
+      "category": "cta",
+      "label": "Calls to action",
+      "layout": "accent",
+      "headline": "Thank you for watching",
+      "sub": "End with a clear next step.",
+      "symbol": "\u2192",
+      "artLabel": "CLOSING"
+    }
+  ],
+  "palettes": {
+    "midnight": {
+      "label": "Midnight / Amber",
+      "bg": "#142337",
+      "panel": "#233b50",
+      "fg": "#f6f2e9",
+      "soft": "#d1dde4",
+      "accent": "#f5c778",
+      "muted": "#7992a3"
+    },
+    "botanical": {
+      "label": "Botanical / Cream",
+      "bg": "#142e2b",
+      "panel": "#254940",
+      "fg": "#fff7e7",
+      "soft": "#d8e7d8",
+      "accent": "#e9ca8d",
+      "muted": "#779b87"
+    },
+    "editorial": {
+      "label": "Ink / Coral",
+      "bg": "#2a2227",
+      "panel": "#4a343c",
+      "fg": "#fff3ed",
+      "soft": "#f1d9d5",
+      "accent": "#ffaf96",
+      "muted": "#a17d87"
+    }
+  }
+}
