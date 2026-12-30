@@ -1,0 +1,45 @@
+# PCIE Product-Lock V0.6 — synthetic DEV proof
+
+Stacked on the exact V0.5 branch head `09043867604e78fa8e2ece745e2417dd1b1c1d73`. Reuse the existing PCIE formats, frame-rate, FFmpeg, verification helpers, review policy and metrics; no new application, provider, network service, database, or deployment workflow. The repository is public: never commit actual customer photos, Drive identifiers, product claim/rights records, reviewer identities, actual spend, or private outputs.
+
+## Run in isolated trusted development
+
+Prerequisites: existing Python 3.12 / FFmpeg and FFprobe with FFV1, libx264, drawtext, and DejaVu fonts. No dependency installation, API account, network, provider credits, or music. Run from this directory, on a verified isolated operator-owned DEV checkout, using an exclusive new private output directory:
+
+    python3 product_lock.py --synthetic-demo --output /tmp/pcie-lock-001
+    python3 product_lock.py --verify --output /tmp/pcie-lock-001
+    python3 product_lock.py --review-packet --output /tmp/pcie-lock-001 > /private/review-packet.json
+    sha256sum /private/review-packet.json
+
+This makes one original synthetic 240x360 opaque RGB packshot, then three product-free motion background files, three FFV1 native-RGB masters and three H.264 silent 24fps previews (720x1280, 720x720, 1280x720, 2s each). The product is positioned without scaling, rotation, relighting, distortion, recoloring, cropping or AI regeneration. The label is part of the source pixels. Only the independent background animates. This is a deliberately plain technical test, not a photorealistic portfolio advertisement. A watermark lies outside the product region.
+
+The checksum-bound manifest tracks background, original, masters and previews; the same-toolchain verifier rebuilds the trusted synthetic fixture and decodes every frame, checks stream geometry, exact count, duration, and RGB product rectangle against original pixels. Every master frame must match byte-for-byte. Every H.264 preview frame must meet both provisional whole-region MAE <= 2.5 and worst 24x24 RGB-tile MAE <= 5.0 (0–255 channel units). The tile checks help catch localized distortion but **do not prove all small letter changes are detected or consumer readability is adequate**. No source resampling is performed; a real larger image needs an explicitly reviewed rendition with a separate source-derived reference hash, alpha-mask handling and calibrated QA. Originals must remain immutable. SHA checks are integrity evidence, not signatures or authorization. No arbitrary upload path is accepted. Actual AI inference, OCR and catalog identification are not implemented.
+
+## Review checkpoint
+
+Graph: source identity/rights gate -> product-free background request (local procedural only) -> deterministic compositor -> independently decoded product-region fidelity -> exact-version review packet -> three distinct reviewer roles and evidence -> HOLD. No release surface.
+
+Reviewers inspect all previews against the correct packaging/SKU and label, ensure visuals and background make no unsupported claims, confirm source rights, product/claims evidence and channel eligibility. Existing policy requires creative owner, brand/regulatory, and merchant authorization on the exact preview digest. Changes to source/background/render create a new version and invalidate prior packet/decisions.
+
+For synthetic policy testing only, an operator may save a local JSON review record (never commit it): top-level `packet_sha256` is SHA256 of canonical review-packet JSON, `variants` contains one row per preview, each with `ratio`, exact preview `sha256`, `evidence` mapping source_rights/sku_claims/channel_authorization/technical_qa to {status: "VERIFIED", sha256: exact preview digest, ref: nonempty local reference}; `decisions` contains three distinct roles/actors with decision "APPROVE" and same SHA256; `visual_checks` contains boolean visual_label_identity_all_frames, packaging_variant and background_claims.
+
+    python3 product_lock.py --evaluate-review /private/synthetic-decisions.json --output /tmp/pcie-lock-001
+
+The evaluation can return SIMULATED_REVIEW_COMPLETE per variant only; the outer state stays HOLD, authenticated=false, publication_enabled=false. No unauthenticated approval, publication, database write, or real rights record. Reject stale/missing/duplicate or invalid records. Authenticated scoped role identity, signature, revocation, immutable decision ledger and audit trail remain release prerequisites.
+
+## Acceptance and rollback
+
+- Reconstructed 32 files (31 prototype files and the associated workflow) from exact parent Git blob identities. The existing workflow triggers only its specified older push branch or manual dispatch; no deployment changes. No new CI trigger or runner registration. Not a complete checkout or actual Server 2.
+- Local Python 3.12.16 / FFmpeg 7.1.6: 3 FFV1 masters, 3 H.264 previews and 3 separate background clips rendered; each has 48 frames. 144/144 decoded product regions in the masters exact RGB equality. Worst preview frame MAE 1.534; worst tile MAE 2.592. Independent re-probe/verification, exact-source recreation and digest-bound review packet passed; appended bytes in an actual MP4 were rejected. Vertical preview sampled visually; no real product or full commercial quality review.
+- Tests cover all-frame/pixel mismatch, localized compressed tampering, missing frames, regenerated fake source, injected rollback, destination collision/concurrent reservation, no-overwrite and review digest/actor denial. New unit tests 8/8 PASS. Final full regression run (68 parent plus 8 new) 76/76 PASS; existing localhost HTTP smoke PASS.
+- A failed render removes only the newly reserved output directory; use a fresh path to rerun. No automatic retries, no canonical mutations or financial transactions. Private preview output deletion after review; dropping this draft branch discards source changes. Same-directory concurrency tested; different-path host-wide capacity locking, tamper-resistant storage, tenant/permissions negative tests, hostile decoding, authenticated approvals and actual backup/restore remain NOT_RUN or not implemented. No real media use.
+- Source manifest and all outputs remain HOLD and zero provider spend; analytics unavailable. No own-server execution, deployment, staging, production, DNS, publication or provider purchases performed.
+
+## Next P0 for real photographs
+
+1. Verify own development host capacity, PHOENIX-only service account, private storage, network-denied decoder/renderer isolation, resource quotas, worker concurrency and rollback; pin exact repo SHA and toolchain. No public-PR code on a privileged self-hosted runner. No production host changes.
+2. In authorized private storage, build an immutable asset registry keyed by canonical organization/brand/product/SKU/packaging variant, source origin/revision, file hash, format, dimensions, orientation, color profile, alpha mask version, label-region coordinates, rights/evidence approval, expiry and provenance. Never infer SKU from file name or substitute a similar variant. Review original assets side-by-side against authoritative label/product master, including size and package type. Missing/wrong asset -> BLOCKED. Read-only Drive import via scoped connector/service account; no sharing changes, customer photos sent to AI or automatic trust in filenames. Use private asset IDs, not raw URL in plans.
+3. Implement bounded validated image decoder and immutable source-derived RGBA rendition with approved resizing only, preserve label pixels in the opaque area; validate cutout mask and edges independently, prohibit cropping or overlap by overlays. Add suitable lossless masters and output color-managed preview. Background provider receives a product-free prompt only (no photo label or product identity in generation). First use local backgrounds. External generation requires provider/rights/spend authorization and explicit approval; no hidden fallback or auto retry.
+4. Compare real label regions, alpha masks and exact product identity; add OCR token comparison against approved label text and policy for low confidence, verification of packaging variant and no fabricated symbols. OCR cannot be the only gate. Calibrate tile and text thresholds across actual asset styles, simulate swapped SKU and single-glyph errors, missing/narrow labels, source tampering, cropping, and compression.
+5. Connect durable media jobs and approval state to existing PCIE content_asset IDs and Laravel tenant RBAC. Scoped review by creative owner, brand/regulatory approver and merchant on the exact final version; authorization records atomically persisted and invalidated on any change. Audit logs and private retention. No auto-publish or unverified revenue attribution.
+6. Pilot a single authorized SKU, then two similarly named variants, then the whole catalog including packaging sizes. Require DEV evidence, explicit human sign-off and separate staging/release gate; no production approval implied.
