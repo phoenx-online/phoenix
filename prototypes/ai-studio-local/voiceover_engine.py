@@ -17,6 +17,8 @@ from verify_preview import bounded_file, unique_object
 SCRIPTS = {
     'taglish': ('Guys, quick tip lang! Check muna natin ang label.',
                 'Tapos, tingnan natin kung paano ito gamitin nang tama.'),
+    'taglish-natural': ('Bago gamitin, check muna natin yung label, ha?',
+                        'Tapos, ganito natin siya gamitin.'),
     'tagalog': ('Bago gamitin, basahin muna ang nakasulat sa etiketa.',
                 'Tingnan natin kung paano ito gamitin nang tama.'),
     'ugc': ('Wait lang! Check muna natin ang label, ha?',
@@ -25,7 +27,7 @@ SCRIPTS = {
                 'Now, let’s see how to use it properly.'),
 }
 # The provider is operator-declared, never authenticated by a local import.
-PROVIDERS = ('grok', 'elevenlabs', 'azure', 'sound', 'human', 'local_qa_tone')
+PROVIDERS = ('grok', 'elevenlabs', 'azure', 'sound', 'human', 'local_qa_tone', 'voxcpm2', 'qnvoice')
 MAX_AUDIO = 8 * 1024 * 1024
 MAX_SECONDS = 15
 
