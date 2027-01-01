@@ -154,7 +154,7 @@ def wrap_caption(text,chars):
 
 def render_format(root,out,plan,timeline,frames,name,size,template='legacy'):
     w,h=size; pw,ph=w-80,h-224; x,y=40,80
-    if template!='legacy': x,y,pw,ph=motion.layout(w,h,name)['source']
+    if template!='legacy': x,y,pw,ph=motion.layout(w,h,name,template)['source']
     work=out/name;work.mkdir(mode=0o700)
     (work/'title.txt').write_text(plan['title']);(work/'cta.txt').write_text(plan['cta'])
     evidence=[]; graphics=[]
@@ -219,9 +219,10 @@ def render_format(root,out,plan,timeline,frames,name,size,template='legacy'):
             'preview_sha256':file_hash(mp4,LIMIT)['sha256'],'protected_region_checks':evidence,
             'mp4_visual_review':'REQUIRED','graphics':graphics,'template':template}
 
-def execute(plan,digest,root,build,model,cache,runtime,out,formats=('vertical','square','landscape'),cache_only=False,template='legacy'):
+def execute(plan,digest,root,build,model,cache,runtime,out,formats=('vertical','square','landscape'),cache_only=False,template='legacy',expected_baseline=None):
     need(template=='legacy' or template in motion.TEMPLATES,'Unknown render template')
     need(template=='legacy' or cache_only,'Motion templates require cache-only mode')
+    need(template!=motion.EDITORIAL or expected_baseline is not None,'Editorial template requires reviewed baseline through finish_editorial.py')
     verify_plan(plan,digest,root)
     need(root.is_dir() and root.stat().st_uid==os.getuid() and stat.S_IMODE(root.stat().st_mode)==0o700,
          'Private owner-only assets directory required')
@@ -241,6 +242,15 @@ def execute(plan,digest,root,build,model,cache,runtime,out,formats=('vertical','
     timeline,frames,adjustment=assemble(plan,takes,out,root)
     print(f'Timeline preflight: {adjustment["base_frames"]} -> {frames} frames; added {adjustment["added_closing_frames"]} closing frames',file=sys.stderr,flush=True)
     (out/'captions.srt').write_text(''.join(f"{i+1}\n{srt_time(s['start_ms'])} --> {srt_time(s['end_ms'])}\n{s['caption']}\n\n" for i,s in enumerate(timeline)))
+    if expected_baseline is not None:
+        # Bind the actual cached audio and timing before any expensive compositing.
+        fields=('caption','take_key','mastered_sha256','frames','start_frame','start_ms','end_ms')
+        need(len(timeline)==len(expected_baseline['timeline']) and all(
+            all(a[k]==b[k] for k in fields) for a,b in zip(timeline,expected_baseline['timeline'])),
+            'Editorial baseline take or timing mismatch')
+        for filename,field,limit in (('narration.wav','narration_sha256',16*1024**2),('captions.srt','srt_sha256',1024**2)):
+            need(file_hash(out/filename,limit)['sha256']==expected_baseline[field],
+                 'Editorial baseline '+filename+' mismatch')
     formats_out={name:render_format(root,out,plan,timeline,frames,name,FORMATS[name],template) for name in formats}
     verify_plan(plan,digest,root)
     record={'schema':'pcie.finish.timeline.v1','approval':'HOLD','publication_enabled':False,
