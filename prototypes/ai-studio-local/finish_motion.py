@@ -90,6 +90,13 @@ def graph(template,name,w,h,plan,scene,index,total,work):
     hx,hy,hw,hh=geo['header']; px,py,cw,ch=geo['panel']
     scale=min(w,h)/720
     inset=max(6,round(14*scale)); accent=max(2,round(4*scale))
+    def shot_accents():
+        if not scene.get('visual_shots'): return
+        cursor=0
+        for shot in scene['visual_shots'][:-1]:
+            cursor+=shot['frames']
+            # Frame-exact hard cut, 3-frame accent in approved graphic area only.
+            box((px,py,cw,accent),p['accent'],f'between(n,{cursor},{cursor+2})')
     if template==EDITORIAL and name=='vertical':
         # The product name is already in the approved caption and source.
         # No redundant title banner over the footage.
@@ -103,10 +110,11 @@ def graph(template,name,w,h,plan,scene,index,total,work):
             button=(px,py+ch-footer,cw,footer)
             box(button,p['button'])
             text(plan['cta'],button,max(11,round(22*scale)),p['button_text'],True,max_lines=2,middle=True,center=True)
+        shot_accents()
         filters.append('format=bgr0')
         return filters, {'template':template,'template_version':VERSION,'protected_rect':list(protected),
             'graphics_rectangles':areas,'caption_cue_ms':[scene['start_ms'],scene['end_ms']],
-            'caption_animation':'sentence-fade-in-160ms','transition':'hard-cut',
+            'caption_animation':'sentence-fade-in-160ms','transition':'hard-cut-margin-accent-3frames' if scene.get('visual_shots') else 'hard-cut',
             'cta_visible':final,'product_highlight':'uncropped source priority',
             'platform_safe_policy':'conservative graphics inset; actual player review required'}
     # Editorial brand + approved product title. The accent is outside the source,
@@ -139,6 +147,7 @@ def graph(template,name,w,h,plan,scene,index,total,work):
             box((px+inset+j*(barw+gap),py+ch-footer,barw,accent),p['accent'] if j<=index else p['bg'])
     box((px,py,cw,accent),p['accent'],"lt(t,0.18)")
     box((x-accent,y,accent,ph),p['accent'])
+    shot_accents()
     filters.append('format=bgr0')
     return filters, {'template':template,'template_version':VERSION,'protected_rect':list(protected),
        'graphics_rectangles':areas,'caption_cue_ms':[scene['start_ms'],scene['end_ms']],

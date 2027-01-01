@@ -152,6 +152,28 @@ def wrap_caption(text,chars):
     need(len(lines)<=3 and all(len(x)<=chars for x in lines),'Caption too wide')
     return '\n'.join(lines)
 
+def fitted_shot(root,s,ref,pw,ph,template):
+    src=local_source(root,s['source']).resolve()
+    need(source_hash(root,s['source'])==s['source_sha256'],'Source changed before rendering')
+    meta=probe(src,input_format(src)); streams=[v for v in meta['streams'] if v['codec_type']=='video']
+    need(len(streams)==1 and 0<int(streams[0]['width'])<=4096 and 0<int(streams[0]['height'])<=4096,'Unsupported video stream')
+    still=src.suffix.lower() in ('.jpg','.jpeg','.png')
+    n=s['frames']
+    if still:
+        need(s['source_start_ms']==0,'Still offset must be zero')
+        inp=['-loop','1','-framerate',str(FPS)]
+    else:
+        need(available_source_frames(root,s)>=n,'Insufficient source footage; choose another cut')
+        inp=['-ss',f"{s['source_start_ms']/1000:.6f}"]
+    pad_color='black' if template=='legacy' else motion.TEMPLATES[template]['bg']
+    fit=f'fps={FPS},scale={pw}:{ph}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={pw}:{ph}:(ow-iw)/2:(oh-ih)/2:{pad_color},setsar=1,format=bgr0'
+    ff(['-protocol_whitelist','file,pipe',*inp,'-f',input_format(src),'-i',str(src),'-map','0:v:0','-an','-sn','-dn',
+        '-map_metadata','-1','-vf',fit,'-frames:v',str(n),'-c:v','ffv1','-threads','2',str(ref)])
+    count=call(['ffprobe','-v','error','-count_frames','-select_streams','v:0','-show_entries',
+                'stream=nb_read_frames','-of','csv=p=0',str(ref)]).decode().strip()
+    need(int(count)==n,'Short decoded shot')
+    need(source_hash(root,s['source'])==s['source_sha256'],'Source changed during render')
+
 def render_format(root,out,plan,timeline,frames,name,size,template='legacy'):
     w,h=size; pw,ph=w-80,h-224; x,y=40,80
     if template!='legacy': x,y,pw,ph=motion.layout(w,h,name,template)['source']
@@ -159,23 +181,22 @@ def render_format(root,out,plan,timeline,frames,name,size,template='legacy'):
     (work/'title.txt').write_text(plan['title']);(work/'cta.txt').write_text(plan['cta'])
     evidence=[]; graphics=[]
     for i,s in enumerate(timeline):
-        src=local_source(root,s['source']).resolve()
-        need(source_hash(root,s['source'])==s['source_sha256'],'Source changed before rendering')
-        meta=probe(src,input_format(src)); streams=[v for v in meta['streams'] if v['codec_type']=='video']
-        need(len(streams)==1 and 0<int(streams[0]['width'])<=4096 and 0<int(streams[0]['height'])<=4096,'Unsupported video stream')
-        still=src.suffix.lower() in ('.jpg','.jpeg','.png')
         n=s['frames']; ref=work/f'ref-{i}.mkv'; scene=work/f'scene-{i}.mkv'
-        if still:
-            need(s['source_start_ms']==0,'Still offset must be zero')
-            inp=['-loop','1','-framerate',str(FPS)]
+        shots=s.get('visual_shots'); shot_evidence=[]
+        if shots:
+            need(sum(q['frames'] for q in shots)==n,'Adaptive shot duration mismatch')
+            parts=[]
+            for j,q in enumerate(shots):
+                part=work/f'part-{i}-{j}.mkv'
+                fitted_shot(root,q,part,pw,ph,template)
+                shot_evidence.append({**q,'decoded_reference_hash':hash_frames(part,'null')})
+                parts.append(part)
+            listing=work/f'parts-{i}.txt'
+            listing.write_text(''.join(f"file {p.name}\n" for p in parts))
+            ff(['-f','concat','-safe','1','-protocol_whitelist','file,pipe','-i',str(listing),'-map','0:v:0','-c:v','copy',str(ref)])
+            for part in parts: part.unlink()
         else:
-            duration=float(meta['format']['duration'])
-            need(math.isfinite(duration) and s['source_start_ms']/1000+n/FPS<=duration+0.0001,'Insufficient source footage; choose another cut')
-            inp=['-ss',f"{s['source_start_ms']/1000:.3f}"]
-        pad_color='black' if template=='legacy' else motion.TEMPLATES[template]['bg']
-        fit=f'fps={FPS},scale={pw}:{ph}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={pw}:{ph}:(ow-iw)/2:(oh-ih)/2:{pad_color},setsar=1,format=bgr0'
-        ff(['-protocol_whitelist','file,pipe',*inp,'-f',input_format(src),'-i',str(src),'-map','0:v:0','-an','-sn','-dn',
-            '-map_metadata','-1','-vf',fit,'-frames:v',str(n),'-c:v','ffv1','-threads','2',str(ref)])
+            fitted_shot(root,s,ref,pw,ph,template)
         (work/'caption.txt').write_text(wrap_caption(s['caption'],36 if w==720 else 60))
         # Entire source is contained in one rectangle. Graphics are confined to margins.
         color=('0x173350','0x233d57','0x1a3546','0x253a50')[i%4]
@@ -196,7 +217,7 @@ def render_format(root,out,plan,timeline,frames,name,size,template='legacy'):
         count=call(['ffprobe','-v','error','-count_frames','-select_streams','v:0','-show_entries',
                     'stream=nb_read_frames','-of','csv=p=0',str(scene)],timeout=300).decode().strip()
         need(int(count)==n,'Source decoded fewer frames than the narration requires')
-        evidence.append({'scene':i,'frames':n,'protected_rect':[x,y,pw,ph],'decoded_region_hash':a})
+        evidence.append({'scene':i,'frames':n,'protected_rect':[x,y,pw,ph],'decoded_region_hash':a,'visual_shots':shot_evidence})
         ref.unlink()
     (work/'concat.txt').write_text(''.join(f"file scene-{i}.mkv\n" for i in range(len(timeline))))
     master=work/'master.mkv'
@@ -219,10 +240,11 @@ def render_format(root,out,plan,timeline,frames,name,size,template='legacy'):
             'preview_sha256':file_hash(mp4,LIMIT)['sha256'],'protected_region_checks':evidence,
             'mp4_visual_review':'REQUIRED','graphics':graphics,'template':template}
 
-def execute(plan,digest,root,build,model,cache,runtime,out,formats=('vertical','square','landscape'),cache_only=False,template='legacy',expected_baseline=None):
+def execute(plan,digest,root,build,model,cache,runtime,out,formats=('vertical','square','landscape'),cache_only=False,template='legacy',expected_baseline=None,adaptive_shots=None):
     need(template=='legacy' or template in motion.TEMPLATES,'Unknown render template')
     need(template=='legacy' or cache_only,'Motion templates require cache-only mode')
     need(template!=motion.EDITORIAL or expected_baseline is not None,'Editorial template requires reviewed baseline through finish_editorial.py')
+    need(adaptive_shots is None or (cache_only and template==motion.EDITORIAL and expected_baseline is not None),'Adaptive render requires reviewed cache-only editorial baseline')
     verify_plan(plan,digest,root)
     need(root.is_dir() and root.stat().st_uid==os.getuid() and stat.S_IMODE(root.stat().st_mode)==0o700,
          'Private owner-only assets directory required')
@@ -251,9 +273,18 @@ def execute(plan,digest,root,build,model,cache,runtime,out,formats=('vertical','
         for filename,field,limit in (('narration.wav','narration_sha256',16*1024**2),('captions.srt','srt_sha256',1024**2)):
             need(file_hash(out/filename,limit)['sha256']==expected_baseline[field],
                  'Editorial baseline '+filename+' mismatch')
+    if adaptive_shots is not None:
+        need(frames==384 and len(adaptive_shots)==len(timeline)==5,'Adaptive pilot requires 384 frames and five sentences')
+        for row,shots in zip(timeline,adaptive_shots):
+            need(sum(q['frames'] for q in shots)==row['frames'],'Adaptive shot duration mismatch')
+            row['visual_shots']=shots
     formats_out={name:render_format(root,out,plan,timeline,frames,name,FORMATS[name],template) for name in formats}
     verify_plan(plan,digest,root)
-    record={'schema':'pcie.finish.timeline.v1','approval':'HOLD','publication_enabled':False,
+    if adaptive_shots is not None:
+        for shots in adaptive_shots:
+            for q in shots:
+                need(source_hash(root,q['source'])==q['source_sha256'],'Adaptive source changed')
+    record={'schema':'pcie.finish.timeline.v1' ,'approval':'HOLD','publication_enabled':False,
             'profile':PROFILE,'cfm_timesteps':6,'plan_sha256':digest,'runtime_sha256':runtime,
             'attribution':voice.ATTRIBUTION,'duration_seconds':frames/FPS,'fps':FPS,
             'timeline':timeline,'formats':formats_out,'source_audio':'MUTED',
