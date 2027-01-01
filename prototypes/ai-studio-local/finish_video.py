@@ -6,6 +6,7 @@ import argparse, json, math, os, re, stat, subprocess, sys, wave
 from decimal import Decimal, InvalidOperation, ROUND_FLOOR
 from pathlib import Path
 import filipino_voice_v08 as voice
+import finish_motion as motion
 from filipino_voice import canonical, sha, file_hash, strict_hex, analyze
 
 FPS=24
@@ -151,11 +152,12 @@ def wrap_caption(text,chars):
     need(len(lines)<=3 and all(len(x)<=chars for x in lines),'Caption too wide')
     return '\n'.join(lines)
 
-def render_format(root,out,plan,timeline,frames,name,size):
+def render_format(root,out,plan,timeline,frames,name,size,template='legacy'):
     w,h=size; pw,ph=w-80,h-224; x,y=40,80
+    if template!='legacy': x,y,pw,ph=motion.layout(w,h,name)['source']
     work=out/name;work.mkdir(mode=0o700)
     (work/'title.txt').write_text(plan['title']);(work/'cta.txt').write_text(plan['cta'])
-    evidence=[]
+    evidence=[]; graphics=[]
     for i,s in enumerate(timeline):
         src=local_source(root,s['source']).resolve()
         need(source_hash(root,s['source'])==s['source_sha256'],'Source changed before rendering')
@@ -170,7 +172,8 @@ def render_format(root,out,plan,timeline,frames,name,size):
             duration=float(meta['format']['duration'])
             need(math.isfinite(duration) and s['source_start_ms']/1000+n/FPS<=duration+0.0001,'Insufficient source footage; choose another cut')
             inp=['-ss',f"{s['source_start_ms']/1000:.3f}"]
-        fit=f'fps={FPS},scale={pw}:{ph}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={pw}:{ph}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=bgr0'
+        pad_color='black' if template=='legacy' else motion.TEMPLATES[template]['bg']
+        fit=f'fps={FPS},scale={pw}:{ph}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={pw}:{ph}:(ow-iw)/2:(oh-ih)/2:{pad_color},setsar=1,format=bgr0'
         ff(['-protocol_whitelist','file,pipe',*inp,'-f',input_format(src),'-i',str(src),'-map','0:v:0','-an','-sn','-dn',
             '-map_metadata','-1','-vf',fit,'-frames:v',str(n),'-c:v','ffv1','-threads','2',str(ref)])
         (work/'caption.txt').write_text(wrap_caption(s['caption'],36 if w==720 else 60))
@@ -182,6 +185,9 @@ def render_format(root,out,plan,timeline,frames,name,size):
                  f'drawtext=fontfile={FONT}:textfile=cta.txt:expansion=none:fontsize=23:fontcolor=0xe7b953:x=40:y={h-34}',
                  f'drawbox=x=40:y={h-45}:w={max(1,int((w-80)*(i+1)/len(timeline)))}:h=3:color=0xe7b953:t=fill',
                  'format=bgr0']
+        if template!='legacy':
+            filters,visual=motion.graph(template,name,w,h,plan,s,i,len(timeline),work)
+            graphics.append(visual)
         ff(['-protocol_whitelist','file,pipe','-i',str(ref),'-an','-vf',','.join(filters),'-frames:v',str(n),
             '-c:v','ffv1','-threads','2',str(scene)],work)
         a=hash_frames(ref,'null');b=hash_frames(scene,f'crop={pw}:{ph}:{x}:{y}')
@@ -202,13 +208,20 @@ def render_format(root,out,plan,timeline,frames,name,size):
     ff(['-protocol_whitelist','file,pipe','-i',str(master),'-map','0:v:0','-map','0:a:0',
         '-c:v','libx264','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-threads','2',
         '-c:a','aac','-b:a','128k','-movflags','+faststart',str(mp4)])
+    if template!='legacy':
+        for path in (master,mp4):
+            count=call(['ffprobe','-v','error','-count_frames','-select_streams','v:0','-show_entries',
+                        'stream=nb_read_frames','-of','csv=p=0',str(path)],timeout=300).decode().strip()
+            need(int(count)==frames,'Final export decoded frame count mismatch: '+path.name)
     for p in work.glob('scene-*.mkv'): p.unlink()
     return {'frames':frames,'size':[w,h],'lossless_master':str(master.relative_to(out)),
             'lossless_sha256':file_hash(master,LIMIT)['sha256'],'preview':mp4.name,
             'preview_sha256':file_hash(mp4,LIMIT)['sha256'],'protected_region_checks':evidence,
-            'mp4_visual_review':'REQUIRED'}
+            'mp4_visual_review':'REQUIRED','graphics':graphics,'template':template}
 
-def execute(plan,digest,root,build,model,cache,runtime,out,formats=('vertical','square','landscape'),cache_only=False):
+def execute(plan,digest,root,build,model,cache,runtime,out,formats=('vertical','square','landscape'),cache_only=False,template='legacy'):
+    need(template=='legacy' or template in motion.TEMPLATES,'Unknown render template')
+    need(template=='legacy' or cache_only,'Motion templates require cache-only mode')
     verify_plan(plan,digest,root)
     need(root.is_dir() and root.stat().st_uid==os.getuid() and stat.S_IMODE(root.stat().st_mode)==0o700,
          'Private owner-only assets directory required')
@@ -228,13 +241,14 @@ def execute(plan,digest,root,build,model,cache,runtime,out,formats=('vertical','
     timeline,frames,adjustment=assemble(plan,takes,out,root)
     print(f'Timeline preflight: {adjustment["base_frames"]} -> {frames} frames; added {adjustment["added_closing_frames"]} closing frames',file=sys.stderr,flush=True)
     (out/'captions.srt').write_text(''.join(f"{i+1}\n{srt_time(s['start_ms'])} --> {srt_time(s['end_ms'])}\n{s['caption']}\n\n" for i,s in enumerate(timeline)))
-    formats_out={name:render_format(root,out,plan,timeline,frames,name,FORMATS[name]) for name in formats}
+    formats_out={name:render_format(root,out,plan,timeline,frames,name,FORMATS[name],template) for name in formats}
     verify_plan(plan,digest,root)
     record={'schema':'pcie.finish.timeline.v1','approval':'HOLD','publication_enabled':False,
             'profile':PROFILE,'cfm_timesteps':6,'plan_sha256':digest,'runtime_sha256':runtime,
             'attribution':voice.ATTRIBUTION,'duration_seconds':frames/FPS,'fps':FPS,
             'timeline':timeline,'formats':formats_out,'source_audio':'MUTED',
-            'duration_adjustment':adjustment,'cache_only':cache_only,
+            'duration_adjustment':adjustment,'cache_only':cache_only,'render_template':template,
+            'graphics_version':motion.VERSION if template!='legacy' else None,
             'narration_sha256':file_hash(out/'narration.wav',16*1024**2)['sha256'],
             'srt_sha256':file_hash(out/'captions.srt',1024**2)['sha256']}
     (out/'timeline.json').write_bytes(canonical(record))
@@ -251,13 +265,14 @@ def main():
     a.add_argument('--approval',choices=['APPROVE_DEVELOPMENT_ONLY'],required=True)
     a.add_argument('--formats',nargs='+',choices=FORMATS,default=list(FORMATS))
     a.add_argument('--cache-only',action='store_true',help='Fail on any absent or invalid take; never invoke inference')
+    a.add_argument('--template',choices=['legacy',*motion.TEMPLATES],default='legacy',help='Built-in reviewed graphics style; motion requires --cache-only')
     x=p.parse_args()
     if x.action=='plan':
         result=make_plan(voice.read_json(x.spec),x.assets.resolve(),voice.read_json(x.dictionary) if x.dictionary else {})
     else:
         need(os.uname().nodename.split('.')[0]=='craniumtek-lab-01','Server 2 development host only')
         result=execute(voice.read_json(x.plan),x.reviewed_plan_sha256,x.assets.resolve(),x.build.resolve(),
-                       x.model.resolve(),x.cache.resolve(),x.reviewed_runtime_sha256,x.out.resolve(),x.formats,cache_only=x.cache_only)
+                       x.model.resolve(),x.cache.resolve(),x.reviewed_runtime_sha256,x.out.resolve(),x.formats,cache_only=x.cache_only,template=x.template)
     print(canonical(result).decode(),end='')
 
 if __name__=='__main__':
