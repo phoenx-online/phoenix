@@ -86,8 +86,12 @@ the cache over unauthenticated HTTP. Use owner-only output and local transfer.
 Outputs: mastered joined narration.wav, captions.srt, sentence-level timeline.json
 with cache and source hashes, three 24fps MP4 review exports plus FFV1 masters
 and matching protected-region evidence by scene. Duration based on actual
-sample count, with a 250 ms pause and frame rounding; reject totals outside
-15–30 seconds. If a source segment is too short, revise plan and reuse identical
+sample count, with a 250 ms pause and frame rounding. V0.9.1: if the base timeline is below
+15 seconds, extend only the closing scene with continuous original source
+footage and zero-valued PCM silence to exactly 16 seconds. Timelines already
+15–30 seconds are unchanged; above 30 seconds is rejected. Preflight all cuts
+against the shorter available video/container duration when both are known;
+verify decoded frame count during rendering. If a source segment is too short, revise plan and reuse identical
 approved voice sentences through cache. Never force-fit by stretching speech or
 looping a video. For a failed job use a fresh output directory after review.
 
@@ -98,11 +102,30 @@ alteration of the scaled reference during lossless compositing, not that
 original resolution, label legibility or lossy MP4 fidelity is guaranteed.
 Manual review is required; manifest remains HOLD and publication disabled.
 
+## V0.9.1 recovery of a cached short timeline
+
+For an already approved plan, keep the exact plan and runtime digests. Use
+the same command with `--cache-only` and a fresh output directory. This flag
+retains the original voice runtime checks, locks, cache key and asset hash
+verification; it aborts on a missing or invalid take before any inference.
+It does not change the voice version, parameters, dictionary or cache identity.
+A 359-frame base at 24 FPS becomes 384 frames (16 seconds): 25 additional
+frames and 50,000 mono 48 kHz zero-valued samples at the tail. All underlying
+speech samples, subtitle endpoints, source offsets and source file bytes stay
+unchanged. A closing cut with insufficient source frames fails with the
+available/required/missing frame counts; do not loop, stretch or silently
+change offsets. The timeline JSON records the adjustment and cache-only flag
+and retains publication HOLD. The original clip still requires human review
+of the extended closing cut; metadata alone does not demonstrate visual suitability.
+
 ## Test scope
 
 Synthetic test pattern and diagnostic PCM only; no customer media, no model
-inference. Integration test covers measured 17 s timeline, three formats at
-reduced test resolutions, protected-region comparisons, source and plan
-tamper rejection, and path rejection. Real Server 2 video/voice pilot, full
+inference. Integration test reproduces a 359-frame base from five synthetic PCM takes,
+extends to exactly 384 frames, checks speech bytes and tail silence, renders
+three formats at reduced test resolutions, and validates protected regions,
+source/plan tamper and path rejection. Additional tests cover exact minimum,
+in-range and maximum durations, insufficient closing footage, shorter video
+stream duration, and cache-only missing/mismatched take rejection. Real Server 2 video/voice pilot, full
 resolution performance, voice quality, product fidelity and creator rights
 are not verified by these tests.
