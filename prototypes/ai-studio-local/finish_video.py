@@ -2,7 +2,8 @@
 No publishing, music, source rewriting, third-party calls or automatic approvals.
 """
 from __future__ import annotations
-import argparse, json, math, os, re, stat, subprocess, wave
+import argparse, json, math, os, re, stat, subprocess, sys, wave
+from decimal import Decimal, InvalidOperation, ROUND_FLOOR
 from pathlib import Path
 import filipino_voice_v08 as voice
 from filipino_voice import canonical, sha, file_hash, strict_hex, analyze
@@ -10,6 +11,10 @@ from filipino_voice import canonical, sha, file_hash, strict_hex, analyze
 FPS=24
 RATE=48000
 SPF=RATE//FPS
+MIN_FRAMES=15*FPS
+MAX_FRAMES=30*FPS
+SHORT_TARGET_FRAMES=16*FPS
+TIMELINE_POLICY='adaptive-short-tail-v0.9.1'
 FORMATS={'vertical':(720,1280),'square':(720,720),'landscape':(1280,720)}
 LIMIT=2*1024**3
 PROFILE='taglish-pro'
@@ -65,29 +70,73 @@ def probe(path,fmt):
     return json.loads(call(['ffprobe','-v','error','-protocol_whitelist','file,pipe',
                             '-f',fmt,'-show_streams','-show_format','-of','json',str(path)],timeout=30))
 
-def assemble(plan,takes,out):
-    need(len(plan['scenes'])==len(takes),'One take per sentence required')
-    cursor=0; timeline=[]
+def available_source_frames(root,scene):
+    """Conservative metadata preflight; decoded frame count remains authoritative."""
+    src=local_source(root,scene['source']).resolve()
+    need(source_hash(root,scene['source'])==scene['source_sha256'],'Source changed before preflight')
+    meta=probe(src,input_format(src))
+    streams=[v for v in meta['streams'] if v['codec_type']=='video']
+    need(len(streams)==1 and 0<int(streams[0]['width'])<=4096 and 0<int(streams[0]['height'])<=4096,
+         'Unsupported video stream')
+    if src.suffix.lower() in ('.png','.jpg','.jpeg'):
+        need(scene['source_start_ms']==0,'Still offset must be zero')
+        return MAX_FRAMES
+    durations=[]
+    for raw in (meta.get('format',{}).get('duration'),streams[0].get('duration')):
+        if raw in (None,'N/A'): continue
+        try: d=Decimal(str(raw))
+        except InvalidOperation: raise ValueError('Invalid source duration metadata: '+src.name) from None
+        need(d.is_finite() and d>0,'Invalid source duration metadata: '+src.name)
+        durations.append(d)
+    need(bool(durations),'Missing source duration metadata: '+src.name)
+    remaining=min(durations)-Decimal(scene['source_start_ms'])/1000
+    return max(0,int((remaining*FPS).to_integral_value(rounding=ROUND_FLOOR)))
+
+def adapt_timeline(root,timeline):
+    before=sum(s['frames'] for s in timeline)
+    need(before<=MAX_FRAMES,
+         f'Narration {before/FPS:.3f}s ({before} frames) exceeds 30s ({MAX_FRAMES} frames) by {before-MAX_FRAMES} frames; revise sentence plan, do not stretch')
+    extra=SHORT_TARGET_FRAMES-before if before<MIN_FRAMES else 0
+    for i,s in enumerate(timeline):
+        required=s['frames']+(extra if i==len(timeline)-1 else 0)
+        available=available_source_frames(root,s)
+        need(required<=available,
+             f'Scene {i+1}: narration {before/FPS:.3f}s ({before} frames); target {(before+extra)/FPS:.3f}s ({before+extra} frames); '
+             f'source {s["source"]} at {s["source_start_ms"]}ms has {available} frames, needs {required} '
+             f'({required-available} missing); review a longer source cut, do not loop or stretch')
+    if extra: timeline[-1]['frames']+=extra
+    return {'policy':TIMELINE_POLICY,'base_frames':before,'minimum_frames':MIN_FRAMES,
+            'maximum_frames':MAX_FRAMES,'target_if_short_frames':SHORT_TARGET_FRAMES,
+            'added_closing_frames':extra,'added_silence_samples':extra*SPF,
+            'final_frames':before+extra}
+
+def assemble(plan,takes,out,root):
+    need(len(plan['scenes'])==len(takes) and bool(takes),'One take per sentence required')
+    cursor=0; timeline=[]; chunks=[]
+    for i,(s,t) in enumerate(zip(plan['scenes'],takes)):
+        p=Path(t['directory'])/'mastered.wav'
+        need(file_hash(p,16*1024**2)['sha256']==t['assets']['mastered.wav'],'Take digest mismatch')
+        with wave.open(str(p),'rb') as f:
+            need((f.getnchannels(),f.getsampwidth(),f.getframerate(),f.getcomptype())==(1,2,RATE,'NONE'),'Expected mastered PCM')
+            n=f.getnframes();need(RATE//2<=n<=RATE*15,'Invalid sentence duration')
+            data=f.readframes(n);need(len(data)==2*n and any(data),'Invalid sentence samples')
+        duration=math.ceil((n+RATE//4)/SPF)*SPF
+        chunks.append(data+b'\0'*(2*(duration-n)))
+        timeline.append({'index':i,'caption':s['voice']['caption'],'source':s['source'],
+                         'source_sha256':s['source_sha256'],'source_start_ms':s['start_ms'],
+                         'start_frame':cursor//SPF,'frames':duration//SPF,
+                         'start_ms':round(cursor*1000/RATE),'end_ms':round((cursor+n)*1000/RATE),
+                         'take_key':t['key'],'mastered_sha256':t['assets']['mastered.wav'],
+                         'cache_hit':t['cache_hit']})
+        cursor+=duration
+    adjustment=adapt_timeline(root,timeline)
+    # All source lengths are checked before touching the output WAV. Speech samples,
+    # cue end timestamps and original offsets remain unchanged.
     with wave.open(str(out/'narration.wav'),'wb') as w:
         w.setparams((1,2,RATE,0,'NONE','not compressed'))
-        for i,(s,t) in enumerate(zip(plan['scenes'],takes)):
-            p=Path(t['directory'])/'mastered.wav'
-            need(file_hash(p,16*1024**2)['sha256']==t['assets']['mastered.wav'],'Take digest mismatch')
-            with wave.open(str(p),'rb') as f:
-                need((f.getnchannels(),f.getsampwidth(),f.getframerate(),f.getcomptype())==(1,2,RATE,'NONE'),'Expected mastered PCM')
-                n=f.getnframes();need(RATE//2<=n<=RATE*15,'Invalid sentence duration')
-                data=f.readframes(n);need(len(data)==2*n and any(data),'Invalid sentence samples')
-            duration=math.ceil((n+RATE//4)/SPF)*SPF
-            w.writeframes(data+b'\0'*(2*(duration-n)))
-            timeline.append({'index':i,'caption':s['voice']['caption'],'source':s['source'],
-                             'source_sha256':s['source_sha256'],'source_start_ms':s['start_ms'],
-                             'start_frame':cursor//SPF,'frames':duration//SPF,
-                             'start_ms':round(cursor*1000/RATE),'end_ms':round((cursor+n)*1000/RATE),
-                             'take_key':t['key'],'mastered_sha256':t['assets']['mastered.wav'],
-                             'cache_hit':t['cache_hit']})
-            cursor+=duration
-    need(15*RATE<=cursor<=30*RATE,'Narration outside 15–30 seconds; revise sentence plan, do not stretch')
-    return timeline,cursor//SPF
+        for chunk in chunks: w.writeframes(chunk)
+        w.writeframes(b'\0'*(2*adjustment['added_silence_samples']))
+    return timeline,adjustment['final_frames'],adjustment
 
 def srt_time(ms):
     return f'{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}'
@@ -159,7 +208,7 @@ def render_format(root,out,plan,timeline,frames,name,size):
             'preview_sha256':file_hash(mp4,LIMIT)['sha256'],'protected_region_checks':evidence,
             'mp4_visual_review':'REQUIRED'}
 
-def execute(plan,digest,root,build,model,cache,runtime,out,formats=('vertical','square','landscape')):
+def execute(plan,digest,root,build,model,cache,runtime,out,formats=('vertical','square','landscape'),cache_only=False):
     verify_plan(plan,digest,root)
     need(root.is_dir() and root.stat().st_uid==os.getuid() and stat.S_IMODE(root.stat().st_mode)==0o700,
          'Private owner-only assets directory required')
@@ -170,11 +219,14 @@ def execute(plan,digest,root,build,model,cache,runtime,out,formats=('vertical','
     out.mkdir(mode=0o700)
     takes=[]
     for s in plan['scenes']:
-        v=s['voice']; t=voice.run(build,model,cache,v,sha(canonical(v)),runtime,PROFILE,600)
+        v=s['voice']; t=voice.run(build,model,cache,v,sha(canonical(v)),runtime,PROFILE,600,cache_only=cache_only)
+        need(not cache_only or t['cache_hit'] is True,'Cache-only recovery requires an exact hit')
+        print(f'Sentence {len(takes)+1}/{len(plan["scenes"])}: cache_hit={t["cache_hit"]}',file=sys.stderr,flush=True)
         for name in ('raw.wav','mastered.wav'):
             (Path(t['directory'])/name).chmod(0o600)
         takes.append(t)
-    timeline,frames=assemble(plan,takes,out)
+    timeline,frames,adjustment=assemble(plan,takes,out,root)
+    print(f'Timeline preflight: {adjustment["base_frames"]} -> {frames} frames; added {adjustment["added_closing_frames"]} closing frames',file=sys.stderr,flush=True)
     (out/'captions.srt').write_text(''.join(f"{i+1}\n{srt_time(s['start_ms'])} --> {srt_time(s['end_ms'])}\n{s['caption']}\n\n" for i,s in enumerate(timeline)))
     formats_out={name:render_format(root,out,plan,timeline,frames,name,FORMATS[name]) for name in formats}
     verify_plan(plan,digest,root)
@@ -182,6 +234,7 @@ def execute(plan,digest,root,build,model,cache,runtime,out,formats=('vertical','
             'profile':PROFILE,'cfm_timesteps':6,'plan_sha256':digest,'runtime_sha256':runtime,
             'attribution':voice.ATTRIBUTION,'duration_seconds':frames/FPS,'fps':FPS,
             'timeline':timeline,'formats':formats_out,'source_audio':'MUTED',
+            'duration_adjustment':adjustment,'cache_only':cache_only,
             'narration_sha256':file_hash(out/'narration.wav',16*1024**2)['sha256'],
             'srt_sha256':file_hash(out/'captions.srt',1024**2)['sha256']}
     (out/'timeline.json').write_bytes(canonical(record))
@@ -197,13 +250,14 @@ def main():
     a.add_argument('--reviewed-plan-sha256',required=True);a.add_argument('--reviewed-runtime-sha256',required=True)
     a.add_argument('--approval',choices=['APPROVE_DEVELOPMENT_ONLY'],required=True)
     a.add_argument('--formats',nargs='+',choices=FORMATS,default=list(FORMATS))
+    a.add_argument('--cache-only',action='store_true',help='Fail on any absent or invalid take; never invoke inference')
     x=p.parse_args()
     if x.action=='plan':
         result=make_plan(voice.read_json(x.spec),x.assets.resolve(),voice.read_json(x.dictionary) if x.dictionary else {})
     else:
         need(os.uname().nodename.split('.')[0]=='craniumtek-lab-01','Server 2 development host only')
         result=execute(voice.read_json(x.plan),x.reviewed_plan_sha256,x.assets.resolve(),x.build.resolve(),
-                       x.model.resolve(),x.cache.resolve(),x.reviewed_runtime_sha256,x.out.resolve(),x.formats)
+                       x.model.resolve(),x.cache.resolve(),x.reviewed_runtime_sha256,x.out.resolve(),x.formats,cache_only=x.cache_only)
     print(canonical(result).decode(),end='')
 
 if __name__=='__main__':
