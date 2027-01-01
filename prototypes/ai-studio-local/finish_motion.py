@@ -4,8 +4,10 @@ import math
 import textwrap
 from pathlib import Path
 
-VERSION='0.10.0'
+VERSION='0.11.0'
+EDITORIAL='kayamo-editorial-commercial'
 TEMPLATES={
+    EDITORIAL: {'bg':'0xF4EFE6','panel':'0xFFFCF6','ink':'0x173350','muted':'0x53676D','accent':'0xAE8038','button':'0x173350','button_text':'0xFFFFFF'},
     'kayamo-premium-skincare': {'bg':'0xF4EFE6','panel':'0xFFFCF6','ink':'0x173350','muted':'0x53676D','accent':'0xAE8038','button':'0x173350','button_text':'0xFFFFFF'},
     'kayamo-clean-hygiene': {'bg':'0xEAF3F5','panel':'0xFFFFFF','ink':'0x123747','muted':'0x496670','accent':'0x13768A','button':'0x123747','button_text':'0xFFFFFF'},
 }
@@ -19,12 +21,19 @@ def intersects(a,b):
     x,y,w,h=a; X,Y,W,H=b
     return x<X+W and X<x+w and y<Y+H and Y<y+h
 
-def layout(w,h,name):
+def layout(w,h,name,template=None):
     require(name in ('vertical','square','landscape') and w>=320 and h>=320 and w%2==0 and h%2==0,'Unsupported template canvas')
     m=max(10,round(min(w,h)*.035)); g=max(8,round(min(w,h)*.025))
     even=lambda n: int(n)//2*2
     m=even(m);g=even(g)
-    if name=='vertical':
+    if name=='vertical' and template==EDITORIAL:
+        # Product-first: maximize intact portrait footage; keep new copy in a
+        # conservative inset, away from the right/bottom controls. No overlay.
+        sh=even(h*.745); left=even(w*.055); right=even(w*.14)
+        src=(0,0,w,sh)
+        head=(left,sh+g,w-left-right,even(h*.035))
+        panel=(left,head[1]+head[3]+g,w-left-right,even(h*.89)-head[1]-head[3]-g)
+    elif name=='vertical':
         top=max(even(h*.082),m+g+even(max(40,min(w,h)*.086)));bottom=even(h*.183)
         src=(m,top,w-2*m,even(h-top-bottom))
         head=(m,m,w-2*m,top-m-g)
@@ -55,7 +64,7 @@ def fit_lines(value,w,h,preferred,max_lines=8):
 
 def graph(template,name,w,h,plan,scene,index,total,work):
     require(template in TEMPLATES,'Unknown built-in motion template')
-    p=TEMPLATES[template]; geo=layout(w,h,name)
+    p=TEMPLATES[template]; geo=layout(w,h,name,template)
     protected=geo['source']; x,y,pw,ph=protected
     require(FONT.is_file() and BOLD.is_file(),'Required local DejaVu fonts unavailable')
     filters=[f'pad={w}:{h}:{x}:{y}:{p["bg"]}']
@@ -81,6 +90,25 @@ def graph(template,name,w,h,plan,scene,index,total,work):
     hx,hy,hw,hh=geo['header']; px,py,cw,ch=geo['panel']
     scale=min(w,h)/720
     inset=max(6,round(14*scale)); accent=max(2,round(4*scale))
+    if template==EDITORIAL and name=='vertical':
+        # The product name is already in the approved caption and source.
+        # No redundant title banner over the footage.
+        text('KAYAMO',(hx,hy,hw,hh),max(11,round(19*scale)),p['accent'],True,max_lines=1)
+        cue=(scene['end_ms']-scene['start_ms'])/1000
+        require(0<cue<=scene['frames']/24+.001,'Invalid caption cue')
+        final=index==total-1
+        footer=max(18,round(ch*.40)) if final else 0
+        text(scene['caption'],(px,py,cw,ch-footer),max(12,round(26*scale)),p['ink'],True,cue,max_lines=4,middle=True)
+        if final:
+            button=(px,py+ch-footer,cw,footer)
+            box(button,p['button'])
+            text(plan['cta'],button,max(11,round(22*scale)),p['button_text'],True,max_lines=2,middle=True,center=True)
+        filters.append('format=bgr0')
+        return filters, {'template':template,'template_version':VERSION,'protected_rect':list(protected),
+            'graphics_rectangles':areas,'caption_cue_ms':[scene['start_ms'],scene['end_ms']],
+            'caption_animation':'sentence-fade-in-160ms','transition':'hard-cut',
+            'cta_visible':final,'product_highlight':'uncropped source priority',
+            'platform_safe_policy':'conservative graphics inset; actual player review required'}
     # Editorial brand + approved product title. The accent is outside the source,
     # so the product is never recolored, dimmed or covered.
     box((hx,hy,hw,hh),p['panel'])
