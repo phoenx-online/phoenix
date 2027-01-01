@@ -129,7 +129,7 @@ def verify_take(directory,key):
     checked_audio(directory/'raw.wav');checked_audio(directory/'mastered.wav')
     return report
 
-def run(build,model,cache,plan,plan_sha,reviewed_runtime,profile,timeout):
+def run(build,model,cache,plan,plan_sha,reviewed_runtime,profile,timeout,*,cache_only=False):
     need(strict_hex(plan_sha) and sha(canonical(plan))==plan_sha,'Exact reviewed text plan digest required')
     need(plan.get('schema')=='pcie.voice08.plan' and plan.get('publication_enabled') is False,'Invalid plan')
     analyze(plan['speech_text']);analyze(plan['caption'])
@@ -145,7 +145,11 @@ def run(build,model,cache,plan,plan_sha,reviewed_runtime,profile,timeout):
         target=cache/key
         if target.exists():
             need(target.is_dir() and not target.is_symlink(),'Invalid cache entry')
-            return {**verify_take(target,key),'cache_hit':True,'directory':str(target)}
+            report=verify_take(target,key)
+            need(report.get('plan_sha256')==plan_sha and report.get('runtime_sha256')==reviewed_runtime
+                 and report.get('profile')==profile,'Cache manifest plan/runtime/profile mismatch')
+            return {**report,'cache_hit':True,'directory':str(target)}
+        need(not cache_only,f'Cache-only recovery: missing exact take {key}; inference disabled')
         work=Path(tempfile.mkdtemp(prefix='.take-',dir=cache))
         try:
             start=time.monotonic()
